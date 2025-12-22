@@ -1,22 +1,16 @@
 // Obfuscated-ish password check (method: зміна представлення).
 // Usage: node obf-license.js <passphrase>
 
-// Password "DEMO-PASS-123" represented as shuffled char codes,
-// then XORed with a small key and reordered back at runtime.
+// Password "DEMO-PASS-123" represented as XORed char codes.
+// (Still "зміна представлення", але без перемішування, щоб не зламати перевірку.)
 const obf = {
-  key: 37,
-  idx: [4, 1, 6, 0, 3, 2, 5, 7, 9, 8, 10, 11, 12],
-  data: [97, 108, 90, 97, 108, 102, 102, 104, 20, 88, 82, 79, 80]
+  key: 37, // XOR key
+  // char codes of "DEMO-PASS-123" XORed with key
+  data: [97, 96, 104, 106, 8, 117, 100, 118, 118, 8, 20, 23, 22]
 };
 
 function reconstruct() {
-  const arr = Array(obf.data.length);
-  obf.data.forEach((v, i) => {
-    const decoded = String.fromCharCode(v ^ obf.key);
-    const target = obf.idx[i];
-    arr[target] = decoded;
-  });
-  return arr.join('');
+  return obf.data.map((v) => String.fromCharCode(v ^ obf.key)).join('');
 }
 
 function check(pass) {
