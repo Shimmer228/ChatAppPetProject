@@ -19,8 +19,16 @@ const {
   removeUserFromRoom,
   getUsers,
   setRoomCreator,
+  setRoomNameEnc,
   getRoomsCount
 } = require('./rooms');
+const {
+  activateLicense,
+  isLicenseActive,
+  getLicenseStatus,
+  canCreateRoom,
+  canSendMessage
+} = require('./license');
 
 const mongoose = require('mongoose');
 const Message = require('./models/Message');
@@ -129,6 +137,19 @@ function authMiddleware(req, res, next) {
   }
 }
 
+// License status & activation (Demoware model)
+app.get('/license/status', (req, res) => {
+  res.json(getLicenseStatus());
+});
+
+app.post('/license/activate', (req, res) => {
+  const { passphrase } = req.body || {};
+  if (!passphrase) return res.status(400).json({ error: 'passphrase is required' });
+  const result = activateLicense(passphrase);
+  if (!result.ok) return res.status(401).json({ error: result.error });
+  res.json({ ok: true, active: true, activatedAt: getLicenseStatus().activatedAt });
+});
+
 app.get('/me/chats', authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.user.uid).lean();
@@ -196,6 +217,13 @@ io.on('connection', (socket) => {
     // Only authenticated users can create rooms
     if (!socket.data.userId) {
       return socket.emit('error_message', 'Лише зареєстровані користувачі можуть створювати кімнати');
+    }
+    // Demo restriction: limited number of rooms until license is activated
+    if (!canCreateRoom(getRoomsCount())) {
+      return socket.emit(
+        'error_message',
+        'Демо-ліміт: до активації ліцензії можна створити лише ' + getLicenseStatus().demoLimits.maxRooms + ' кімнат(и)'
+      );
     }
     // Limit total active rooms to 1000
     try {
@@ -416,6 +444,16 @@ io.on('connection', (socket) => {
         return socket.emit('error_message', 'Вас видалено з кімнати');
       }
     } catch {}
+    // Demo restriction: messages per room
+    if (!isLicenseActive()) {
+      const currentCount = await Message.countDocuments({ room });
+      if (!canSendMessage(currentCount)) {
+        return socket.emit(
+          'error_message',
+          'Демо-ліміт: у кімнаті вже ' + getLicenseStatus().demoLimits.maxMessagesPerRoom + ' повідомлень'
+        );
+      }
+    }
     const isEncrypted = !!data.ciphertext && !!data.iv;
     const msg = {
       username,

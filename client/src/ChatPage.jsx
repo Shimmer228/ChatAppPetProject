@@ -24,6 +24,9 @@ const ChatPage = () => {
   const [derivedKey, setDerivedKey] = useState(null); // CryptoKey for AES-GCM
   const [participants, setParticipants] = useState([]);
   const [ownerName, setOwnerName] = useState('');
+  const [licenseStatus, setLicenseStatus] = useState(null);
+  const [licensePassphrase, setLicensePassphrase] = useState('');
+  const [licenseMessage, setLicenseMessage] = useState('');
 
   // helper: base64
   const toBase64 = (arrayBuffer) => {
@@ -87,6 +90,10 @@ const ChatPage = () => {
     }
   }, [token, step]);
 
+  useEffect(() => {
+    fetchLicenseStatus();
+  }, [fetchLicenseStatus]);
+
   // Ensure socket is connected when trying to create/join room
   useEffect(() => {
     if ((step === 'create' || step === 'join') && !socket.connected) {
@@ -105,6 +112,16 @@ const ChatPage = () => {
       setMyRooms(data.rooms || []);
     }
   }, [token]);
+
+  const fetchLicenseStatus = useCallback(async () => {
+    try {
+      const res = await fetch('http://localhost:3001/license/status');
+      const data = await res.json();
+      setLicenseStatus(data);
+    } catch (e) {
+      console.error('Failed to fetch license status', e);
+    }
+  }, []);
 
   const deleteRoomFromHistory = async (roomCode) => {
     if (!token) return;
@@ -294,6 +311,28 @@ const ChatPage = () => {
     resetState();
   };
 
+  const handleActivateLicense = async (e) => {
+    e.preventDefault();
+    setLicenseMessage('');
+    try {
+      const res = await fetch('http://localhost:3001/license/activate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passphrase: licensePassphrase })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setLicenseMessage(data.error || 'Не вдалося активувати ліцензію');
+        return;
+      }
+      setLicenseMessage('Ліцензію активовано');
+      setLicensePassphrase('');
+      fetchLicenseStatus();
+    } catch (err) {
+      setLicenseMessage('Помилка мережі при активації');
+    }
+  };
+
 const handleCreateRoom = (e) => {
   e.preventDefault();
   if (!username.trim()) {
@@ -459,6 +498,31 @@ const handleCreateRoom = (e) => {
   if (step === 'choice') {
     return (
       <div style={styles.loginContainer}>
+        <div style={styles.demoBox}>
+          <div style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
+            <strong>{licenseStatus?.active ? 'Повна версія активована' : 'Демо-режим'}</strong>
+            {licenseStatus?.active && <span style={{fontSize:12, color:'#9acd6a'}}>Знято обмеження</span>}
+          </div>
+          <div style={{fontSize:12, color:'#bbb', marginTop:6}}>
+            {!licenseStatus?.active
+              ? `Обмеження демо: до ${licenseStatus?.demoLimits?.maxRooms || 2} кімнат, до ${licenseStatus?.demoLimits?.maxMessagesPerRoom || 50} повідомлень в кімнаті`
+              : 'Усі функції розблоковано'}
+          </div>
+          {!licenseStatus?.active && (
+            <form onSubmit={handleActivateLicense} style={{display:'flex', flexDirection:'column', gap:8, marginTop:10}}>
+              <input
+                type="password"
+                value={licensePassphrase}
+                onChange={(e) => setLicensePassphrase(e.target.value)}
+                placeholder="Секретна фраза для розблокування"
+                style={styles.input}
+              />
+              <button type="submit" style={styles.copyButton}>Активувати ліцензію</button>
+              {licenseMessage && <div style={{fontSize:12, color:'#ffa726'}}>{licenseMessage}</div>}
+            </form>
+          )}
+          {licenseStatus?.active && licenseMessage && <div style={{fontSize:12, color:'#9acd6a'}}>{licenseMessage}</div>}
+        </div>
         {!token && (
           <div style={{ position: 'relative' }}>
             <button onClick={() => setStep('auth')} style={{ position: 'absolute', right: 0, top: -40, background:'#444', color:'#fff', border:'none', borderRadius:6, padding:'6px 10px', cursor:'pointer' }}>Екран входу</button>
@@ -483,6 +547,11 @@ const handleCreateRoom = (e) => {
     return (
       <div style={styles.loginContainer}>
         <h2>{step === 'create' ? 'Створити кімнату' : 'Приєднатись до кімнати'}</h2>
+        {!licenseStatus?.active && (
+          <div style={styles.demoNote}>
+            Демо-режим: можна створити до {licenseStatus?.demoLimits?.maxRooms || 2} кімнат та по {licenseStatus?.demoLimits?.maxMessagesPerRoom || 50} повідомлень у кімнаті. Введіть секретну фразу на попередньому екрані, щоб розблокувати.
+          </div>
+        )}
         <form onSubmit={step === 'create' ? handleCreateRoom : handleJoinRoom} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Ваше ім’я" style={styles.input} />
           <input type="file" accept="image/*" onChange={handleFileUpload} style={styles.input} />
@@ -780,6 +849,21 @@ const styles = {
     padding: 10,
     height: 400,
     overflowY: 'auto'
+  },
+  demoBox: {
+    backgroundColor: '#242424',
+    border: '1px solid #3a3a3a',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 10
+  },
+  demoNote: {
+    backgroundColor: '#333',
+    color: '#f1f1f1',
+    padding: 10,
+    borderRadius: 6,
+    border: '1px dashed #666',
+    fontSize: 12
   }
 
 };
