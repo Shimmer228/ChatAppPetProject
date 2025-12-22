@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import io from 'socket.io-client';
 
 const socket = io('http://localhost:3001', { autoConnect: false });
@@ -27,6 +27,16 @@ const ChatPage = () => {
   const [licenseStatus, setLicenseStatus] = useState(null);
   const [licensePassphrase, setLicensePassphrase] = useState('');
   const [licenseMessage, setLicenseMessage] = useState('');
+
+  const fetchLicenseStatus = useCallback(async () => {
+    try {
+      const res = await fetch('http://localhost:3001/license/status');
+      const data = await res.json();
+      setLicenseStatus(data);
+    } catch (e) {
+      console.error('Failed to fetch license status', e);
+    }
+  }, []);
 
   // helper: base64
   const toBase64 = (arrayBuffer) => {
@@ -112,16 +122,6 @@ const ChatPage = () => {
       setMyRooms(data.rooms || []);
     }
   }, [token]);
-
-  const fetchLicenseStatus = useCallback(async () => {
-    try {
-      const res = await fetch('http://localhost:3001/license/status');
-      const data = await res.json();
-      setLicenseStatus(data);
-    } catch (e) {
-      console.error('Failed to fetch license status', e);
-    }
-  }, []);
 
   const deleteRoomFromHistory = async (roomCode) => {
     if (!token) return;
@@ -223,7 +223,7 @@ const ChatPage = () => {
 
     socket.on('error_message', (msg) => alert(msg));
     console.log('Сокет useEffect активний');
-  }, [token, fetchMyRooms]);
+  }, [token, fetchMyRooms, derivedKey, cryptoReady, roomName]);
 
   const resetState = () => {
     setUsername('');
